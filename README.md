@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# AIOS Dashboard 🌐
 
-## Getting Started
+A high-performance, enterprise-grade SaaS landing page built for the Frontend Battle. This interface merges fluid micro-interactions with a highly optimized 3D neural graph, demonstrating advanced state management, responsive architecture, and complex DOM animations.
 
-First, run the development server:
+**🔗 [Live Demo on Vercel](https://aios-dashboard-pied.vercel.app/)**
+![Demo](image.png)
 
-```bash
+---
+
+## ✨ Key Features
+
+*   **Interactive 3D Hero:** A custom, monochrome neural graph built with `react-three-fiber`. Utilizes `InstancedMesh` for rendering hundreds of nodes and pulse signals at a locked 60FPS. Features subtle mouse-parallax tracking.
+*   **Zero-Re-render Pricing Matrix:** A highly optimized pricing tier component. Uses React `useRef` and direct DOM mutation to handle complex currency and billing-cycle toggles, complete with sliding animations, without triggering costly React re-renders.
+*   **Responsive Bento-to-Accordion:** A complex CSS Grid bento layout on desktop that seamlessly transforms into a Web Animations API (WAAPI) powered accordion on mobile, ensuring perfect UX across all breakpoints.
+*   **Scroll-Reveal Choreography:** Custom `IntersectionObserver` hooks trigger cascading fade-and-slide entrances for components as they enter the viewport.
+
+## 🛠️ Tech Stack
+
+*   **Framework:** [Next.js](https://nextjs.org/) / React
+*   **Styling:** [Tailwind CSS](https://tailwindcss.com/)
+*   **3D Rendering:** [Three.js](https://threejs.org/), [@react-three/fiber](https://docs.pmnd.rs/react-three-fiber/getting-started/introduction), [@react-three/drei](https://github.com/pmndrs/drei)
+*   **Animations:** Web Animations API (WAAPI), Native CSS Transitions (Zero heavy libraries like Framer Motion)
+
+## 🚀 Getting Started
+
+To run this project locally:
+
+1. **Clone the repository:**
+   ```bash
+   git clone [https://github.com/CodeWizard-Anish/aios-dashboard.git](https://github.com/CodeWizard-Anish/aios-dashboard.git)
+   Navigate to the directory:
+
+```Bash
+cd aios-dashboard
+Install dependencies:
+
+```Bash
+npm install
+Start the development server:
+
+```Bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Open http://localhost:3000 with your browser to see the result.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+##🚢 Deployment
+This project is optimized for deployment on Vercel. Because the 3D assets are generated procedurally via code rather than loaded from external files, the build time is incredibly fast and requires no complex static asset management.
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**👨‍💻 Author
+Built by Anish (CodeWizard-Anish) for the Frontend Battle.
