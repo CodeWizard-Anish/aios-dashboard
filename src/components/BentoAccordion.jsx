@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useEffect, useCallback, useState } from "react";
+import { useScrollReveal } from "../hooks/useScrollReveal";
 import {
   ChartPieIcon,
   Cog8ToothIcon,
@@ -122,6 +123,9 @@ const MOBILE_BREAKPOINT = 768; // px — matches Tailwind md:
 // BENTO-TO-ACCORDION WRAPPER
 // ─────────────────────────────────────────────────────────────────────────────
 export default function BentoAccordionWrapper() {
+  // 1. Initialize Scroll Reveal Hook
+  const [revealRef, isVisible] = useScrollReveal({ threshold: 0.15 });
+
   // Active index shared between both layouts
   const activeIndexRef   = useRef(null);    // null = none
   const isMobileRef      = useRef(false);
@@ -133,17 +137,13 @@ export default function BentoAccordionWrapper() {
   // Bento card refs for desktop hover highlight
   const bentoCardRefs = useRef({});        // { nodeId: HTMLElement }
 
-  // Minimal React state only for toggling layout mode (class swap)
-  // This is necessary so Next.js hydration tracks the layout boundary.
-  // Prices / content are NOT driven through state.
   const [isMobile, setIsMobile] = useState(false);
 
-  // ── Accordion open/close via WAAPI (no framer, no CSS class toggle) ──
+  // ── Accordion open/close via WAAPI ──
   const openAccordionPanel = useCallback((id) => {
     const el = accordionBodyRefs.current[id];
     if (!el) return;
 
-    // Measure natural height then collapse → expand
     el.style.display   = "block";
     el.style.overflow  = "hidden";
     const targetHeight = el.scrollHeight + "px";
@@ -156,7 +156,6 @@ export default function BentoAccordionWrapper() {
       { duration: 350, easing: "cubic-bezier(0.4,0,0.2,1)", fill: "forwards" }
     );
 
-    // Rotate chevron 180°
     const chev = accordionChevRefs.current[id];
     if (chev) {
       chev.animate(
@@ -191,7 +190,7 @@ export default function BentoAccordionWrapper() {
     }
   }, []);
 
-  // ── Accordion header click ───────────────────────────────────────────
+  // ── Accordion header click ──
   const handleAccordionToggle = useCallback((id) => {
     const prevId = activeIndexRef.current;
 
@@ -208,11 +207,10 @@ export default function BentoAccordionWrapper() {
     }
   }, [closeAccordionPanel, openAccordionPanel]);
 
-  // ── Bento desktop hover/click ────────────────────────────────────────
+  // ── Bento desktop hover/click ──
   const handleBentoActivate = useCallback((id) => {
     const prevId = activeIndexRef.current;
 
-    // Remove highlight from previous card
     if (prevId && bentoCardRefs.current[prevId]) {
       bentoCardRefs.current[prevId].setAttribute("data-active", "false");
     }
@@ -228,8 +226,6 @@ export default function BentoAccordionWrapper() {
   }, []);
 
   const handleBentoDeactivate = useCallback((id) => {
-    // Only clear hover highlight if not "clicked active"
-    // We use a separate data attr to distinguish click-locked vs hover
     const card = bentoCardRefs.current[id];
     if (card && card.getAttribute("data-click-locked") !== "true") {
       card.setAttribute("data-active", "false");
@@ -239,7 +235,6 @@ export default function BentoAccordionWrapper() {
   const handleBentoClick = useCallback((id) => {
     const prevId = activeIndexRef.current;
 
-    // Unlock previous
     if (prevId && bentoCardRefs.current[prevId]) {
       bentoCardRefs.current[prevId].setAttribute("data-click-locked", "false");
       bentoCardRefs.current[prevId].setAttribute("data-active", "false");
@@ -256,7 +251,7 @@ export default function BentoAccordionWrapper() {
     }
   }, []);
 
-  // ── Resize observer — state transfer logic ───────────────────────────
+  // ── Resize observer ──
   useEffect(() => {
     const mq = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
 
@@ -269,10 +264,7 @@ export default function BentoAccordionWrapper() {
       const currentActiveId = activeIndexRef.current;
 
       if (!wasMobile && nowMobile) {
-        // Desktop → Mobile: transfer active bento card → open accordion panel
         if (currentActiveId) {
-          // Close all accordion panels first (DOM might be freshly mounted)
-          // Then open the active one after a frame to let the layout settle
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
               openAccordionPanel(currentActiveId);
@@ -280,9 +272,7 @@ export default function BentoAccordionWrapper() {
           });
         }
       } else if (wasMobile && !nowMobile) {
-        // Mobile → Desktop: reflect open accordion → highlighted bento card
         if (currentActiveId) {
-          // Close accordion panel (it's unmounted visually but refs persist)
           requestAnimationFrame(() => {
             if (bentoCardRefs.current[currentActiveId]) {
               bentoCardRefs.current[currentActiveId].setAttribute("data-active", "true");
@@ -293,7 +283,6 @@ export default function BentoAccordionWrapper() {
       }
     };
 
-    // Initialise
     isMobileRef.current = mq.matches;
     setIsMobile(mq.matches);
 
@@ -301,11 +290,11 @@ export default function BentoAccordionWrapper() {
     return () => mq.removeEventListener("change", handleChange);
   }, [openAccordionPanel]);
 
-  // ── Register helpers ─────────────────────────────────────────────────
+  // ── Register helpers ──
   const registerAccordionBody = useCallback((id) => (el) => {
     if (el) {
       accordionBodyRefs.current[id] = el;
-      el.style.display  = "none";  // start closed
+      el.style.display  = "none";
       el.style.overflow = "hidden";
       el.style.height   = "0px";
     }
@@ -320,7 +309,13 @@ export default function BentoAccordionWrapper() {
   }, []);
 
   return (
-    <section className="bg-transparent py-20 px-4 font-sans">
+    // 2. Attach revealRef and transition classes to trigger on scroll
+    <section 
+      ref={revealRef}
+      className={`bg-transparent py-20 px-4 font-sans transition-all duration-1000 ease-out delay-200 transform ${
+        isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-16"
+      }`}
+    >
       <header className="text-center mb-14 max-w-2xl mx-auto">
         <p className="text-mystic-mint text-xs font-mono tracking-widest uppercase mb-3">
           Platform capabilities
@@ -394,10 +389,8 @@ function BentoCard({ node, registerCard, onActivate, onDeactivate, onClick }) {
         node.span,
         "group relative rounded-2xl border p-7 cursor-pointer overflow-hidden",
         "border-arctic-powder/10 bg-arctic-powder/[0.03]",
-        // Micro-interaction: 150ms ease-out (hover scale + glow)
         "transition-all duration-[150ms] ease-out",
         "hover:-translate-y-0.5 hover:border-arctic-powder/20 hover:bg-arctic-powder/[0.06]",
-        // Click-active glow via data-active
         "data-[active=true]:border-mystic-mint/30 data-[active=true]:bg-mystic-mint/[0.04]",
         "data-[active=true]:shadow-[0_0_32px_-8px] data-[active=true]:shadow-mystic-mint/20",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mystic-mint",
@@ -405,7 +398,6 @@ function BentoCard({ node, registerCard, onActivate, onDeactivate, onClick }) {
       tabIndex={0}
       onKeyDown={(e) => e.key === "Enter" && onClick()}
     >
-      {/* Ambient radial glow — transitions with the card */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 data-[active=true]:opacity-100 transition-opacity duration-[150ms] ease-out"
@@ -416,7 +408,6 @@ function BentoCard({ node, registerCard, onActivate, onDeactivate, onClick }) {
       />
 
       <div className="relative z-10">
-        {/* Icon */}
         <div className="mb-5 flex items-center justify-between">
           <div
             className={`w-10 h-10 rounded-xl bg-arctic-powder/5 border border-arctic-powder/10 flex items-center justify-center
@@ -427,7 +418,6 @@ function BentoCard({ node, registerCard, onActivate, onDeactivate, onClick }) {
           <ArrowTrendingUpIcon className="w-4 h-4 text-arctic-powder/20 group-hover:text-arctic-powder/40 transition-colors duration-[150ms] ease-out" />
         </div>
 
-        {/* Label & summary */}
         <h3 className="text-arctic-powder font-semibold text-base mb-2 tracking-tight">
           {node.label}
         </h3>
@@ -440,7 +430,7 @@ function BentoCard({ node, registerCard, onActivate, onDeactivate, onClick }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ACCORDION ITEM — body animated via WAAPI, triggered by parent handler
+// ACCORDION ITEM
 // ─────────────────────────────────────────────────────────────────────────────
 function AccordionItem({ node, registerBody, registerChev, onToggle }) {
   const Icon = node.icon;
@@ -450,7 +440,6 @@ function AccordionItem({ node, registerBody, registerChev, onToggle }) {
       role="listitem"
       className="rounded-xl border border-arctic-powder/10 bg-arctic-powder/[0.03] overflow-hidden"
     >
-      {/* Accordion header / trigger */}
       <button
         onClick={onToggle}
         className="w-full flex items-center justify-between gap-4 px-5 py-4 text-left
@@ -468,14 +457,12 @@ function AccordionItem({ node, registerBody, registerChev, onToggle }) {
             <p className="text-arctic-powder/40 text-xs mt-0.5 leading-snug">{node.summary}</p>
           </div>
         </div>
-        {/* Chevron — rotated via WAAPI from parent */}
         <ChevronDownIcon
           ref={registerChev}
           className="w-4 h-4 text-arctic-powder/40 flex-shrink-0"
         />
       </button>
 
-      {/* Accordion body — display toggled + WAAPI height animation */}
       <div ref={registerBody} className="px-5 pb-5 pt-1">
         <div className="border-t border-arctic-powder/8 pt-4">
           {node.body}

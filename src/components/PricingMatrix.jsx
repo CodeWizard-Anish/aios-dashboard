@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useCallback } from "react";
+import { useScrollReveal } from "../hooks/useScrollReveal";
 import {
   ArrowTrendingUpIcon,
   ArrowPathIcon,
@@ -10,9 +11,6 @@ import {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONFIGURATION MATRIX
-// Structure: PRICE_MATRIX[planKey][currency] = monthlyBaseRate (in currency units)
-// Annual discount = 20% off monthly × 12
-// Regional tariff multipliers applied on top of base rates
 // ─────────────────────────────────────────────────────────────────────────────
 const PRICE_MATRIX = {
   starter: {
@@ -40,23 +38,13 @@ const CURRENCY_META = {
 
 const ANNUAL_DISCOUNT = 0.20;
 
-/**
- * Pure computation — no React state involved.
- * Returns the formatted display price string for a given plan/billing/currency.
- */
 function computePrice(planKey, currency, isAnnual) {
   const { base, tariff } = PRICE_MATRIX[planKey][currency];
   const { symbol, locale } = CURRENCY_META[currency];
-
-  // Apply regional tariff
   const tariffedBase = base * tariff;
-
-  // Monthly display price
   const monthlyRate = isAnnual
     ? tariffedBase * (1 - ANNUAL_DISCOUNT)
     : tariffedBase;
-
-  // Format to nearest integer for cleanliness
   const formatted = Math.round(monthlyRate).toLocaleString(locale);
   return `${symbol}${formatted}`;
 }
@@ -70,9 +58,6 @@ function computeAnnualTotal(planKey, currency, isAnnual) {
   return `${symbol}${annual.toLocaleString(locale)} / yr`;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PLAN DEFINITIONS — static, never re-computed
-// ─────────────────────────────────────────────────────────────────────────────
 const PLANS = [
   {
     key: "starter",
@@ -126,21 +111,20 @@ const PLANS = [
 // PRICING COMPONENT
 // ─────────────────────────────────────────────────────────────────────────────
 export default function PricingMatrix() {
-  // ── Control state (toggles themselves need state; price DISPLAY does not) ──
-  // We use refs for the mutable control values so we never re-render the cards.
-  const billingRef   = useRef("monthly"); // "monthly" | "annual"
-  const currencyRef  = useRef("USD");
+  // 1. Initialize Scroll Reveal Hook INSIDE the component
+  const [revealRef, isVisible] = useScrollReveal({ threshold: 0.1 });
 
-  // Refs pointing at each plan's price DOM nodes (populated by card render)
-  // priceRefs.current = { starter: { price, annual }, pro: { ... }, ... }
+  // ── Control state ──
+  const billingRef   = useRef("monthly");
+  const currencyRef  = useRef("USD");
   const priceRefs = useRef({});
 
-  // Toggle button DOM refs for visual-only active styling
+  // Toggle button DOM refs
   const billingMonthlyBtnRef = useRef(null);
   const billingAnnualBtnRef  = useRef(null);
   const currencyBtnRefs      = useRef({});
   const savingsBadgeRef      = useRef(null);
-  const thumbRef             = useRef(null); // pill slider thumb
+  const thumbRef             = useRef(null);
 
   // ── DOM mutation helper — ZERO React re-render ──────────────────────────
   const mutateAllPrices = useCallback(() => {
@@ -151,7 +135,18 @@ export default function PricingMatrix() {
       const nodes = priceRefs.current[key];
       if (!nodes) return;
 
-      nodes.price.textContent  = computePrice(key, currency, isAnnual);
+      // 2. Animated active state for the price text!
+      // We briefly fade/slide the number down, update the text, then slide it back up.
+      if (nodes.price) {
+        nodes.price.style.opacity = "0";
+        nodes.price.style.transform = "translateY(8px)";
+        
+        setTimeout(() => {
+          nodes.price.textContent = computePrice(key, currency, isAnnual);
+          nodes.price.style.opacity = "1";
+          nodes.price.style.transform = "translateY(0)";
+        }, 150); // This matches the Tailwind transition duration
+      }
 
       const annual = computeAnnualTotal(key, currency, isAnnual);
       if (nodes.annual) {
@@ -163,7 +158,6 @@ export default function PricingMatrix() {
       }
     });
 
-    // Update savings badge visibility
     if (savingsBadgeRef.current) {
       savingsBadgeRef.current.style.opacity = isAnnual ? "1" : "0";
       savingsBadgeRef.current.style.transform = isAnnual
@@ -177,7 +171,6 @@ export default function PricingMatrix() {
     if (billingRef.current === mode) return;
     billingRef.current = mode;
 
-    // Visually update toggle buttons without re-render
     [billingMonthlyBtnRef, billingAnnualBtnRef].forEach((ref, i) => {
       const isActive = (i === 0 && mode === "monthly") || (i === 1 && mode === "annual");
       if (ref.current) {
@@ -185,7 +178,6 @@ export default function PricingMatrix() {
       }
     });
 
-    // Animate thumb slider
     if (thumbRef.current) {
       thumbRef.current.style.transform =
         mode === "annual" ? "translateX(100%)" : "translateX(0%)";
@@ -198,7 +190,6 @@ export default function PricingMatrix() {
   const handleCurrencyChange = useCallback((cur) => {
     if (currencyRef.current === cur) return;
 
-    // De-activate previous
     const prevBtn = currencyBtnRefs.current[currencyRef.current];
     if (prevBtn) prevBtn.setAttribute("data-active", "false");
 
@@ -210,16 +201,19 @@ export default function PricingMatrix() {
     mutateAllPrices();
   }, [mutateAllPrices]);
 
-  // ── Register a plan's price DOM nodes ───────────────────────────────────
   const registerPriceNode = useCallback((planKey, role) => (el) => {
     if (!priceRefs.current[planKey]) priceRefs.current[planKey] = {};
     if (el) priceRefs.current[planKey][role] = el;
   }, []);
 
   return (
-    <section className="relative bg-transparent min-h-screen py-20 px-4 overflow-hidden font-sans">
-
-      {/* ── Ambient background glows ─────────────────────────────────── */}
+    // 3. Attach the revealRef and transition classes to the main section
+    <section 
+      ref={revealRef}
+      className={`relative bg-transparent min-h-screen py-20 px-4 overflow-hidden font-sans transition-all duration-1000 ease-out transform ${
+        isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-16"
+      }`}
+    >
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[700px] h-[400px] rounded-full"
@@ -229,7 +223,6 @@ export default function PricingMatrix() {
         }}
       />
 
-      {/* ── Section header ───────────────────────────────────────────── */}
       <header className="text-center mb-14 relative z-10">
         <p className="inline-flex items-center gap-1.5 text-mystic-mint text-xs font-mono tracking-widest uppercase mb-4">
           <ArrowTrendingUpIcon className="w-3.5 h-3.5" />
@@ -243,12 +236,8 @@ export default function PricingMatrix() {
         </p>
       </header>
 
-      {/* ── Controls row ─────────────────────────────────────────────── */}
       <div className="flex flex-col sm:flex-row items-center justify-center gap-5 mb-14 relative z-10">
-
-        {/* Billing toggle pill */}
         <div className="relative flex items-center bg-arctic-powder/5 border border-arctic-powder/10 rounded-full p-1 gap-1">
-          {/* Animated thumb (CSS only, no JS re-render) */}
           <span
             ref={thumbRef}
             aria-hidden="true"
@@ -274,7 +263,6 @@ export default function PricingMatrix() {
           </button>
         </div>
 
-        {/* Savings badge */}
         <span
           ref={savingsBadgeRef}
           className="text-xs font-mono font-semibold text-deep-saffron bg-deep-saffron/10 border border-deep-saffron/30 px-3 py-1 rounded-full transition-all duration-200 ease-out"
@@ -283,7 +271,6 @@ export default function PricingMatrix() {
           Save 20% annually
         </span>
 
-        {/* Currency switcher */}
         <div
           className="flex items-center bg-arctic-powder/5 border border-arctic-powder/10 rounded-full p-1 gap-0.5"
           role="group"
@@ -307,7 +294,6 @@ export default function PricingMatrix() {
         </div>
       </div>
 
-      {/* ── Pricing cards grid ───────────────────────────────────────── */}
       <div className="relative z-10 max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
         {PLANS.map((plan) => (
           <PlanCard
@@ -319,7 +305,6 @@ export default function PricingMatrix() {
         ))}
       </div>
 
-      {/* ── Footer note ──────────────────────────────────────────────── */}
       <p className="text-center text-arctic-powder/30 text-xs font-mono mt-12 flex items-center justify-center gap-1.5">
         <ArrowPathIcon className="w-3 h-3" />
         Prices include applicable regional taxes. All plans billed in selected currency.
@@ -344,7 +329,6 @@ function PlanCard({ plan, defaultCurrency, registerPriceNode }) {
           : "bg-arctic-powder/[0.03] border-arctic-powder/10 hover:shadow-arctic-powder/10",
       ].join(" ")}
     >
-      {/* Featured badge */}
       {plan.featured && (
         <div className="absolute -top-px left-1/2 -translate-x-1/2">
           <span className="inline-block bg-mystic-mint text-nocturnal-expedition text-[10px] font-mono font-bold tracking-widest uppercase px-4 py-1 rounded-b-lg">
@@ -354,7 +338,6 @@ function PlanCard({ plan, defaultCurrency, registerPriceNode }) {
       )}
 
       <div className="p-8 flex flex-col flex-1">
-        {/* Plan name & tagline */}
         <header className="mb-8">
           <h3 className="text-arctic-powder font-semibold text-lg mb-1 flex items-center gap-2">
             <LinkSolidIcon className="w-4 h-4 text-mystic-mint opacity-60" />
@@ -363,12 +346,12 @@ function PlanCard({ plan, defaultCurrency, registerPriceNode }) {
           <p className="text-arctic-powder/40 text-sm">{plan.tagline}</p>
         </header>
 
-        {/* ── Price block — DOM is mutated directly, no re-render ─── */}
         <div className="mb-8">
           <div className="flex items-end gap-1 leading-none">
+            {/* 4. Ensure the price node spans has transition classes (inline-block is required for translate transforms) */}
             <span
               ref={registerPriceNode(plan.key, "price")}
-              className="text-arctic-powder text-5xl font-bold tracking-tight font-mono transition-opacity duration-150"
+              className="text-arctic-powder text-5xl font-bold tracking-tight font-mono transition-all duration-150 ease-out inline-block"
             >
               {initialPrice}
             </span>
@@ -379,7 +362,6 @@ function PlanCard({ plan, defaultCurrency, registerPriceNode }) {
               / mo
             </span>
           </div>
-          {/* Annual total — toggled via opacity to avoid layout shift */}
           <p
             ref={registerPriceNode(plan.key, "annual")}
             className="text-arctic-powder/40 text-xs font-mono mt-1.5 transition-opacity duration-200"
@@ -387,7 +369,6 @@ function PlanCard({ plan, defaultCurrency, registerPriceNode }) {
           />
         </div>
 
-        {/* Trend indicator */}
         <div className="flex items-center gap-1.5 mb-8">
           <ArrowTrendingUpIcon className="w-3.5 h-3.5 text-deep-saffron" />
           <span className="text-deep-saffron text-[11px] font-mono">
@@ -395,7 +376,6 @@ function PlanCard({ plan, defaultCurrency, registerPriceNode }) {
           </span>
         </div>
 
-        {/* Feature list */}
         <ul className="space-y-2.5 mb-10 flex-1">
           {plan.features.map((feat) => (
             <li key={feat} className="flex items-start gap-2.5 text-sm text-arctic-powder/70">
@@ -407,7 +387,6 @@ function PlanCard({ plan, defaultCurrency, registerPriceNode }) {
           ))}
         </ul>
 
-        {/* CTA */}
         <button
           className={[
             "w-full py-3 px-6 rounded-xl font-semibold text-sm transition-all duration-150 ease-out",

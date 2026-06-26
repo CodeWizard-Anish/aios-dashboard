@@ -1,27 +1,12 @@
 "use client";
 
-/**
- * HeroSection.jsx
- * ───────────────────────────────────────────────────────────────────────────
- * Dependencies (add to package.json if not already present):
- *   @react-three/fiber   ^8.x
- *   @react-three/drei    ^9.x
- *   three                ^0.165.x
- *
- * Tailwind custom additions required in tailwind.config.js → theme.extend:
- *   animation: { marquee: 'marquee 28s linear infinite' }
- *   keyframes:  { marquee: { '0%': { transform: 'translateX(0%)' },
- *                            '100%': { transform: 'translateX(-50%)' } } }
- * ───────────────────────────────────────────────────────────────────────────
- */
-
 import { useRef, useMemo, useEffect, Suspense } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DESIGN TOKENS (mirrors tailwind.config.js palette)
+// DESIGN TOKENS
 // ─────────────────────────────────────────────────────────────────────────────
 const COLOR = {
   mysticMint:           new THREE.Color("#D9E8E2"),
@@ -31,21 +16,12 @@ const COLOR = {
   edgeDim:              new THREE.Color("#1B3A47"),
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// UTILITY — deterministic pseudo-random seeded by index
-// ─────────────────────────────────────────────────────────────────────────────
 function seededRandom(seed) {
   const x = Math.sin(seed + 1) * 43758.5453123;
   return x - Math.floor(x);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// NEURAL GRAPH GEOMETRY BUILDER
-// Generates N nodes distributed on a hollow sphere shell,
-// plus a set of edges connecting nearby node pairs.
-// ─────────────────────────────────────────────────────────────────────────────
 function buildGraph(nodeCount = 90, radius = 2.8, maxEdgeDist = 1.6) {
-  // Fibonacci sphere distribution for even spacing
   const positions = [];
   const golden = Math.PI * (3 - Math.sqrt(5));
 
@@ -62,7 +38,6 @@ function buildGraph(nodeCount = 90, radius = 2.8, maxEdgeDist = 1.6) {
     );
   }
 
-  // Build edges between nodes within maxEdgeDist
   const edges = [];
   for (let i = 0; i < nodeCount; i++) {
     for (let j = i + 1; j < nodeCount; j++) {
@@ -73,7 +48,6 @@ function buildGraph(nodeCount = 90, radius = 2.8, maxEdgeDist = 1.6) {
     }
   }
 
-  // Tag a subset of edges as "active signal carriers" for pulse animation
   const activeFraction = 0.35;
   const activeEdges = new Set();
   edges.forEach((_, idx) => {
@@ -83,20 +57,13 @@ function buildGraph(nodeCount = 90, radius = 2.8, maxEdgeDist = 1.6) {
   return { positions, edges, activeEdges };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// NODE INSTANCES
-// Renders all sphere nodes as a single InstancedMesh for performance.
-// Nodes near the top hemisphere glow in deep-saffron; others in mystic-mint.
-// ─────────────────────────────────────────────────────────────────────────────
 function Nodes({ positions }) {
   const meshRef = useRef();
   const dummy   = useMemo(() => new THREE.Object3D(), []);
 
-  // Per-instance color array
   const colors = useMemo(() => {
     const arr = new Float32Array(positions.length * 3);
     positions.forEach((pos, i) => {
-      // Nodes in the upper hemisphere → saffron accent; lower → mint
       const col = pos.y > 0.8
         ? COLOR.deepSaffron
         : seededRandom(i * 7) > 0.82
@@ -110,9 +77,9 @@ function Nodes({ positions }) {
   }, [positions]);
 
   useEffect(() => {
+    if (!meshRef.current) return;
     positions.forEach((pos, i) => {
       dummy.position.copy(pos);
-      // Slightly vary node sizes for depth
       const scale = 0.035 + seededRandom(i * 3) * 0.04;
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
@@ -125,10 +92,9 @@ function Nodes({ positions }) {
     );
   }, [positions, dummy, colors]);
 
-  // Gentle pulse: scale the entire instances group imperceptibly
-  useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    // Very subtle global breathe — 0.4% amplitude
+  useFrame((state) => {
+    if (!meshRef.current) return;
+    const t = state.clock.getElapsedTime();
     meshRef.current.scale.setScalar(1 + Math.sin(t * 0.6) * 0.004);
   });
 
@@ -140,10 +106,6 @@ function Nodes({ positions }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// EDGE LINES
-// Static dim edges rendered as LineSegments for cheap overdraw.
-// ─────────────────────────────────────────────────────────────────────────────
 function Edges({ positions, edges }) {
   const geo = useMemo(() => {
     const pts = [];
@@ -153,11 +115,9 @@ function Edges({ positions, edges }) {
       pts.push(positions[from].x, positions[from].y, positions[from].z);
       pts.push(positions[to].x,   positions[to].y,   positions[to].z);
 
-      // Subtle variation: edges touching a saffron node get a warmer tint
       const fromHot = positions[from].y > 0.8;
       const toHot   = positions[to].y   > 0.8;
       const c = (fromHot || toHot) ? COLOR.deepSaffron : COLOR.edgeDim;
-      // Keep edges dim
       cols.push(c.r * 0.25, c.g * 0.25, c.b * 0.25);
       cols.push(c.r * 0.25, c.g * 0.25, c.b * 0.25);
     });
@@ -175,28 +135,20 @@ function Edges({ positions, edges }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PULSE TRAVELLERS
-// A set of small bright spheres that slide along active edges over time,
-// simulating data propagation through the network.
-// ─────────────────────────────────────────────────────────────────────────────
 function PulseTravellers({ positions, edges, activeEdges }) {
   const meshRef  = useRef();
   const dummy    = useMemo(() => new THREE.Object3D(), []);
   const count    = activeEdges.size;
 
-  // Each traveller needs its own phase offset so they don't all coincide
   const travellers = useMemo(() => {
     return [...activeEdges].map((edgeIdx, i) => ({
       edge:  edges[edgeIdx],
-      phase: seededRandom(i * 11),        // 0–1 starting position
-      speed: 0.18 + seededRandom(i * 17) * 0.22,  // traversal cycles / sec
-      // Colour: mint vs saffron
+      phase: seededRandom(i * 11),
+      speed: 0.18 + seededRandom(i * 17) * 0.22,
       isSaffron: seededRandom(i * 5) > 0.6,
     }));
   }, [edges, activeEdges]);
 
-  // Pre-compute per-instance colour buffer (static colour per traveller)
   const colors = useMemo(() => {
     const arr = new Float32Array(count * 3);
     travellers.forEach(({ isSaffron }, i) => {
@@ -221,19 +173,17 @@ function PulseTravellers({ positions, edges, activeEdges }) {
   const _to   = useMemo(() => new THREE.Vector3(), []);
   const _pos  = useMemo(() => new THREE.Vector3(), []);
 
-  useFrame(({ clock }) => {
+  useFrame((state) => {
     if (!meshRef.current) return;
-    const t = clock.getElapsedTime();
+    const t = state.clock.getElapsedTime();
 
     travellers.forEach(({ edge, phase, speed }, i) => {
-      // t → 0..1 along the edge, looping
       const u = ((phase + t * speed) % 1 + 1) % 1;
       _from.copy(positions[edge.from]);
       _to.copy(positions[edge.to]);
       _pos.lerpVectors(_from, _to, u);
 
       dummy.position.copy(_pos);
-      // Pulse the traveller scale: brightest at midpoint
       const scaleBoost = Math.sin(u * Math.PI);
       dummy.scale.setScalar(0.04 + scaleBoost * 0.055);
       dummy.updateMatrix();
@@ -250,16 +200,13 @@ function PulseTravellers({ positions, edges, activeEdges }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// OUTER AMBIENT RING
-// A faint equatorial torus that reinforces the "sphere" silhouette.
-// ─────────────────────────────────────────────────────────────────────────────
 function AmbientRing() {
   const ref = useRef();
-  useFrame(({ clock }) => {
-    // Tilt slowly like a gyroscope
-    ref.current.rotation.x = Math.PI / 2 + Math.sin(clock.getElapsedTime() * 0.12) * 0.15;
-    ref.current.rotation.z = Math.cos(clock.getElapsedTime() * 0.09) * 0.1;
+  useFrame((state) => {
+    if (!ref.current) return;
+    const t = state.clock.getElapsedTime();
+    ref.current.rotation.x = Math.PI / 2 + Math.sin(t * 0.12) * 0.15;
+    ref.current.rotation.z = Math.cos(t * 0.09) * 0.1;
   });
 
   return (
@@ -270,28 +217,21 @@ function AmbientRing() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SCENE ROOT
-// Wraps all 3D objects; handles auto-rotation of the entire graph group.
-// ─────────────────────────────────────────────────────────────────────────────
 function NeuralGraphScene({ mouseRef }) {
   const groupRef = useRef();
 
-  // Build the graph once
   const { positions, edges, activeEdges } = useMemo(
     () => buildGraph(90, 2.8, 1.65),
     []
   );
 
-  useFrame(({ clock }) => {
+  useFrame((state) => {
     if (!groupRef.current) return;
-    const t = clock.getElapsedTime();
+    const t = state.clock.getElapsedTime();
 
-    // Slow base auto-rotation
     groupRef.current.rotation.y = t * 0.07;
     groupRef.current.rotation.x = Math.sin(t * 0.04) * 0.18;
 
-    // Subtle mouse parallax — mouseRef is updated from DOM events (no re-render)
     if (mouseRef?.current) {
       const { nx, ny } = mouseRef.current;
       groupRef.current.rotation.y += nx * 0.25;
@@ -313,43 +253,34 @@ function NeuralGraphScene({ mouseRef }) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MARQUEE LOGOS — static company name placeholders
-// You can replace these strings with <img> tags pointing to real SVG logos.
-// ─────────────────────────────────────────────────────────────────────────────
+function CanvasFallback() {
+  return (
+    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+      <div className="flex flex-col items-center gap-4 opacity-50">
+        <span className="block w-6 h-6 rounded-full animate-pulse bg-white/20" />
+        <span className="text-xs font-mono tracking-widest uppercase text-white/40">
+          Initializing Neural Core...
+        </span>
+      </div>
+    </div>
+  );
+}
+
 const MARQUEE_LOGOS = [
-  "Veritas AI",
-  "NovaCorp",
-  "Luminary Labs",
-  "Axion Systems",
-  "Helix Cloud",
-  "PulseData",
-  "OrbitML",
-  "Stratex",
-  "CipherOps",
-  "Zenith IO",
-  "NovaCorp",         // duplicated block so the seam is invisible
-  "Veritas AI",
-  "Luminary Labs",
-  "Axion Systems",
-  "Helix Cloud",
-  "PulseData",
-  "OrbitML",
-  "Stratex",
-  "CipherOps",
-  "Zenith IO",
+  "Veritas AI", "NovaCorp", "Luminary Labs", "Axion Systems", "Helix Cloud",
+  "PulseData", "OrbitML", "Stratex", "CipherOps", "Zenith IO",
+  "Veritas AI", "NovaCorp", "Luminary Labs", "Axion Systems", "Helix Cloud",
+  "PulseData", "OrbitML", "Stratex", "CipherOps", "Zenith IO",
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HERO SECTION — exported component
+// HERO SECTION
 // ─────────────────────────────────────────────────────────────────────────────
 export default function HeroSection() {
-  // Mouse position tracked via ref — never triggers re-render
   const mouseRef = useRef({ nx: 0, ny: 0 });
 
   useEffect(() => {
     const handleMouseMove = (e) => {
-      // Normalise to -1..+1
       mouseRef.current.nx = (e.clientX / window.innerWidth  - 0.5) * 2;
       mouseRef.current.ny = (e.clientY / window.innerHeight - 0.5) * 2;
     };
@@ -360,12 +291,12 @@ export default function HeroSection() {
   return (
     <section
       className="relative w-full min-h-screen flex flex-col overflow-hidden bg-transparent font-sans"
+      style={{ backgroundColor: "transparent" }}
       aria-label="Hero"
     >
-      {/* ── 3D CANVAS — absolute inset, z-0 ──────────────────────────── */}
       <div className="absolute inset-0 z-0" aria-hidden="true">
         <Canvas
-          dpr={[1, 1.5]}           // cap pixel ratio for perf
+          dpr={[1, 1.5]}
           camera={{ position: [0, 0, 7.5], fov: 52 }}
           gl={{
             alpha: true,
@@ -374,24 +305,21 @@ export default function HeroSection() {
           }}
           style={{ background: "transparent" }}
         >
-          {/* Fog adds depth — makes the rear of the sphere fade */}
           <fog attach="fog" args={["#0f172a", 9, 18]} />
 
-          <Suspense fallback={null}>
+          <Suspense fallback={<CanvasFallback />}>
             <NeuralGraphScene mouseRef={mouseRef} />
           </Suspense>
 
-          {/* Read-only orbit for touch drag, no zoom, very damped */}
           <OrbitControls
             enableZoom={false}
             enablePan={false}
-            autoRotate={false}   // we handle rotation in useFrame
+            autoRotate={false}
             dampingFactor={0.04}
             rotateSpeed={0.35}
           />
         </Canvas>
 
-        {/* Radial vignette to focus the eye on the centre text */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
@@ -400,14 +328,10 @@ export default function HeroSection() {
           }}
         />
 
-        {/* Bottom gradient blends into page content below */}
         <div className="absolute bottom-0 left-0 right-0 h-40 bg-gradient-to-t from-[#0f172a] to-transparent pointer-events-none" />
       </div>
 
-      {/* ── FOREGROUND CONTENT — z-10 ─────────────────────────────────── */}
       <div className="relative z-10 flex flex-col flex-1">
-
-        {/* ── NAV EYEBROW — minimal wordmark placeholder ───────────── */}
         <div className="flex items-center justify-between px-6 md:px-12 pt-8">
           <span className="font-mono text-sm font-semibold tracking-widest text-[#D9E8E2]/80 uppercase">
             AI<span className="text-[#FF9932]">os</span>
@@ -425,10 +349,7 @@ export default function HeroSection() {
           </nav>
         </div>
 
-        {/* ── MAIN HERO COPY — centred ─────────────────────────────── */}
         <div className="flex-1 flex flex-col items-center justify-center text-center px-5 pt-8 pb-4">
-
-          {/* Kicker badge */}
           <div className="inline-flex items-center gap-2 bg-[#D9E8E2]/5 border border-[#D9E8E2]/10 rounded-full px-4 py-1.5 mb-8">
             <span
               className="block w-1.5 h-1.5 rounded-full animate-pulse"
@@ -439,12 +360,12 @@ export default function HeroSection() {
             </span>
           </div>
 
-          {/* ── HEADLINE — text gradient across mystic-mint → saffron ── */}
           <h1
             className="font-sans font-bold leading-[1.05] tracking-tight mb-6"
             style={{
               fontSize: "clamp(2.6rem, 7vw, 6rem)",
-              background: "linear-gradient(135deg, #D9E8E2 35%, #FF9932 100%)",
+              // NEW GRADIENT: Pure White -> Mint -> Saffron
+              background: "linear-gradient(135deg, #ffffff 0%, #D9E8E2 40%, #FF9932 100%)",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor: "transparent",
               backgroundClip: "text",
@@ -454,7 +375,6 @@ export default function HeroSection() {
             Power your future with AI.
           </h1>
 
-          {/* Subheadline */}
           <p
             className="text-[#D9E8E2]/55 leading-relaxed mb-10 max-w-xl"
             style={{ fontSize: "clamp(1rem, 2.2vw, 1.2rem)" }}
@@ -463,10 +383,7 @@ export default function HeroSection() {
             Scale your intelligence today.
           </p>
 
-          {/* ── CTA BUTTONS ──────────────────────────────────────────── */}
           <div className="flex flex-col sm:flex-row items-center gap-4">
-
-            {/* Primary — glowing saffron */}
             <a
               href="#"
               className="relative inline-flex items-center gap-2 px-8 py-3.5 rounded-xl font-semibold text-sm text-[#172B36] transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF9932] focus-visible:ring-offset-2 focus-visible:ring-offset-[#172B36]"
@@ -487,13 +404,11 @@ export default function HeroSection() {
               }}
             >
               Build A Workflow
-              {/* Arrow inline SVG — no library */}
               <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </a>
 
-            {/* Secondary — glass border */}
             <a
               href="#"
               className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl font-semibold text-sm text-[#D9E8E2]/80 border border-[#D9E8E2]/15 bg-[#D9E8E2]/4 backdrop-blur-sm transition-all duration-150 ease-out hover:border-[#D9E8E2]/30 hover:text-[#D9E8E2] hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9E8E2]/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#172B36]"
@@ -506,53 +421,38 @@ export default function HeroSection() {
             </a>
           </div>
 
-          {/* ── TRUST MICRO-COPY ─────────────────────────────────────── */}
           <p className="mt-6 text-[#D9E8E2]/25 text-xs font-mono tracking-wide">
             No credit card required · SOC 2 Type II · 99.99% SLA
           </p>
         </div>
 
-        {/* ── SOCIAL PROOF MARQUEE ─────────────────────────────────────── */}
-        {/*
-          CSS keyframes are defined in tailwind.config.js:
-            animation: { marquee: 'marquee 28s linear infinite' }
-            keyframes:  { marquee: { '0%': { transform: 'translateX(0%)' },
-                                     '100%': { transform: 'translateX(-50%)' } } }
-          The inner track is 200% wide and contains two identical logo lists
-          so the right half snaps seamlessly into place when the left half exits.
-        */}
         <div className="relative z-10 pb-10 mt-auto">
-          {/* Label */}
           <p className="text-center text-[#D9E8E2]/25 text-[10px] font-mono tracking-widest uppercase mb-5">
             Trusted by innovative teams worldwide
           </p>
 
-          {/* Marquee fade masks */}
           <div className="relative overflow-hidden">
             <div
               className="pointer-events-none absolute left-0 top-0 bottom-0 w-24 z-10"
               style={{
                 background:
-                  "linear-gradient(to right, #172B36 0%, transparent 100%)",
+                  "linear-gradient(to right, #0f172a 0%, transparent 100%)",
               }}
             />
             <div
               className="pointer-events-none absolute right-0 top-0 bottom-0 w-24 z-10"
               style={{
                 background:
-                  "linear-gradient(to left, #172B36 0%, transparent 100%)",
+                  "linear-gradient(to left, #0f172a 0%, transparent 100%)",
               }}
             />
 
-            {/* Scrolling track — 200% width, two identical halves */}
             <div className="flex animate-marquee" style={{ width: "200%" }}>
-              {/* First half */}
               <div className="flex items-center gap-10 px-5" style={{ width: "50%" }}>
                 {MARQUEE_LOGOS.slice(0, 10).map((name, i) => (
                   <MarqueeLogo key={`a-${i}`} name={name} seed={i} />
                 ))}
               </div>
-              {/* Second half — exact duplicate for seamless loop */}
               <div className="flex items-center gap-10 px-5" style={{ width: "50%" }}>
                 {MARQUEE_LOGOS.slice(0, 10).map((name, i) => (
                   <MarqueeLogo key={`b-${i}`} name={name} seed={i} />
@@ -566,16 +466,11 @@ export default function HeroSection() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MARQUEE LOGO CHIP — placeholder; swap inner content for <img> when ready
-// ─────────────────────────────────────────────────────────────────────────────
 function MarqueeLogo({ name, seed }) {
-  // Alternate between mint and saffron accent dots for visual rhythm
   const accentColor = seededRandom(seed * 3) > 0.5 ? "#D9E8E2" : "#FF9932";
 
   return (
     <div className="flex items-center gap-2 whitespace-nowrap flex-shrink-0">
-      {/* Placeholder logomark — swap with <img src={...} alt={name} className="h-5 w-auto opacity-40" /> */}
       <span
         className="w-5 h-5 rounded flex items-center justify-center text-[9px] font-mono font-bold opacity-40"
         style={{
