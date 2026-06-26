@@ -1,0 +1,25 @@
+@import "tailwindcss";
+@config "../../tailwind.config.js";
+@layer base {
+  body {
+    background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+    color: #f8fafc;
+    min-height: 100vh;
+  }
+}
+/* Infinite Marquee Animation for Hero Section */
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 30s linear infinite;
+}
+
+@keyframes marquee {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+
+/* Pause the marquee when the user hovers over it */
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
