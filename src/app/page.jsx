@@ -6,7 +6,7 @@ import PricingMatrix from "@/components/PricingMatrix";
 import BentoAccordionWrapper from "@/components/BentoAccordion";
 
 export const metadata = {
-  title: "Hackathon — Hero · Matrix Pricing · Bento Accordion",
+  title: "AIOS-dashboard",
 };
 
 export default function Page() {
